@@ -38,36 +38,36 @@
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        app:layout_constraintStart_toStartOf="@id/labelMetode"
+        android:orientation="horizontal"
         app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/labelMetode"
-        android:orientation="horizontal">
+        app:layout_constraintStart_toStartOf="@id/labelMetode"
+        app:layout_constraintTop_toBottomOf="@id/labelMetode">
 
         <RadioButton
             android:id="@+id/rbAmbilDiToko"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Ambil di Toko"
-            android:checked="true"/>
+            android:checked="true"
+            android:text="Ambil di Toko" />
 
         <RadioButton
             android:id="@+id/rbAntar"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="16dp"
-            android:text="Antar ke Alamat"/>
+            android:text="Antar ke Alamat" />
     </RadioGroup>
 
     <TextView
         android:id="@+id/btnViewStoreLocation"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
         android:text="Lihat Alamat Toko di Peta"
         android:textColor="?attr/colorPrimary"
         android:textStyle="bold"
-        android:layout_marginTop="4dp"
-        app:layout_constraintTop_toBottomOf="@id/rgMetode"
-        app:layout_constraintStart_toStartOf="@id/labelMetode" />
+        app:layout_constraintStart_toStartOf="@id/labelMetode"
+        app:layout_constraintTop_toBottomOf="@id/rgMetode" />
 
     <EditText
         android:id="@+id/etName"
@@ -78,35 +78,37 @@
         android:inputType="textPersonName"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/rgMetode" />
+        app:layout_constraintTop_toBottomOf="@id/btnViewStoreLocation" />
 
+    <!-- Container Pengiriman -->
     <LinearLayout
         android:id="@+id/layoutPengiriman"
         android:layout_width="0dp"
-        android:layout_height="wrap_content"
+        android:layout_height="0dp"
         android:orientation="vertical"
         android:visibility="gone"
-        tools:visibility="visible"
-        app:layout_constraintTop_toBottomOf="@id/etName"
+        app:layout_constraintBottom_toTopOf="@+id/tvTotalAmount"
+        app:layout_constraintEnd_toEndOf="@id/etName"
         app:layout_constraintStart_toStartOf="@id/etName"
-        app:layout_constraintEnd_toEndOf="@id/etName">
+        app:layout_constraintTop_toBottomOf="@id/etName"
+        tools:visibility="visible">
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
             android:text="Layanan antar hanya tersedia untuk radius maksimal 5km."
-            android:textStyle="italic"
             android:textColor="@android:color/holo_red_dark"
-            android:layout_marginBottom="8dp"/>
+            android:textStyle="italic" />
 
         <EditText
             android:id="@+id/etAddress"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:hint="Alamat Lengkap"
+            android:gravity="top"
+            android:hint="Alamat Lengkap (Otomatis terisi)"
             android:inputType="textMultiLine"
-            android:minLines="3"
-            android:gravity="top" />
+            android:minLines="2" />
 
         <EditText
             android:id="@+id/etPhone"
@@ -115,13 +117,35 @@
             android:layout_marginTop="8dp"
             android:hint="Nomor Telepon"
             android:inputType="phone" />
-        <Button
-            android:id="@+id/btnGetLocation"
-            android:layout_width="wrap_content"
+
+        <!-- Area Tombol Lokasi -->
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            style="@style/Widget.MaterialComponents.Button.TextButton"
-            android:text="Gunakan Lokasi Saat Ini (GPS)"/>
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnGetLocation"
+                style="@style/Widget.MaterialComponents.Button.TextButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:drawableLeft="@drawable/ic_location"
+                android:text="Cek GPS"
+                android:textSize="12sp" />
+
+            <Button
+                android:id="@+id/btnPickLocation"
+                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:text="Pilih di Peta"
+                android:textSize="12sp" />
+        </LinearLayout>
 
     </LinearLayout>
 
@@ -129,6 +153,7 @@
         android:id="@+id/tvTotalAmount"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:layout_marginBottom="16dp"
         android:layout_marginEnd="16dp"
         android:textSize="20sp"
         android:textStyle="bold"
@@ -141,8 +166,8 @@
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_margin="16dp"
-        android:text="Pesan Sekarang"
         android:paddingVertical="12dp"
+        android:text="Pesan Sekarang"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent" />

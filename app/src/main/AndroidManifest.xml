@@ -6,7 +6,9 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="true" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <application
         android:allowBackup="true"
@@ -17,6 +19,7 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.SuryaParfumV2"
+        android:usesCleartextTraffic="true"
         tools:targetApi="31">
 
         <provider
@@ -29,13 +32,18 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
-        <!-- === Activity User Order Detail (INI YANG KURANG) === -->
+        <activity
+            android:name=".MapsActivity"
+            android:exported="false"
+            android:label="Pilih Lokasi" />
+        <activity
+            android:name=".CameraActivity"
+            android:exported="false"
+            android:theme="@style/Theme.AppCompat.NoActionBar"/>
         <activity
             android:name=".UserOrderDetailActivity"
             android:exported="false"
             android:parentActivityName=".OrderHistoryActivity" />
-        <!-- =================================================== -->
-
         <activity
             android:name=".OrderHistoryActivity"
             android:exported="false" />

@@ -1,5 +1,6 @@
 package com.surya.parfum
 
+import android.content.Intent
 import android.net.Uri
 import androidx.appcompat.app.AppCompatActivity
 import android.os.Bundle
@@ -35,13 +36,14 @@ class AddEditProductActivity : AppCompatActivity() {
             binding.ivProductPreview.setImageURI(it)
         }
     }
-
-    // Launcher baru untuk mengambil gambar dari Kamera
-    private val cameraLauncher = registerForActivityResult(ActivityResultContracts.TakePicture()) { success: Boolean ->
-        if (success) {
-            // Jika foto berhasil diambil, gunakan URI yang sudah kita siapkan
-            selectedImageUri = cameraImageUri
-            binding.ivProductPreview.setImageURI(selectedImageUri)
+    private val cameraXLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == RESULT_OK) {
+            val data = result.data
+            val uriString = data?.getStringExtra("CAMERAX_RESULT")
+            if (uriString != null) {
+                selectedImageUri = Uri.parse(uriString)
+                binding.ivProductPreview.setImageURI(selectedImageUri)
+            }
         }
     }
 
@@ -80,18 +82,15 @@ class AddEditProductActivity : AppCompatActivity() {
 
     // Fungsi baru untuk menampilkan dialog pilihan
     private fun showImageSourceDialog() {
-        val options = arrayOf("Kamera", "Galeri")
+        val options = arrayOf("Kamera (CameraX)", "Galeri")
         AlertDialog.Builder(this)
             .setTitle("Pilih Sumber Gambar")
             .setItems(options) { _, which ->
                 when (which) {
                     0 -> { // Kamera
-                        cameraImageUri = createImageUri()
-                        // ===== PERBAIKAN DI SINI =====
-                        // Gunakan 'let' untuk memastikan cameraImageUri tidak null
-                        cameraImageUri?.let { uri ->
-                            cameraLauncher.launch(uri)
-                        }
+                        // Panggil Activity Kamera Baru Kita
+                        val intent = Intent(this, CameraActivity::class.java)
+                        cameraXLauncher.launch(intent)
                     }
                     1 -> { // Galeri
                         galleryLauncher.launch("image/*")
@@ -99,16 +98,6 @@ class AddEditProductActivity : AppCompatActivity() {
                 }
             }
             .show()
-    }
-
-    // Fungsi baru untuk membuat URI yang aman untuk kamera
-    private fun createImageUri(): Uri? {
-        val imageFile = File(applicationContext.cacheDir, "camera_photo.jpg")
-        return FileProvider.getUriForFile(
-            applicationContext,
-            "${applicationContext.packageName}.fileprovider",
-            imageFile
-        )
     }
 
     private fun uploadImageAndSaveProduct() {

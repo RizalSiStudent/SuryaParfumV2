@@ -8,18 +8,19 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Geocoder
+import android.location.Location // Import Location untuk hitung jarak
 import android.net.Uri
 import android.os.Build
 import androidx.appcompat.app.AppCompatActivity
 import android.os.Bundle
 import android.view.View
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.google.android.gms.location.LocationServices
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.GeoPoint
 import com.surya.parfum.databinding.ActivityCheckoutBinding
@@ -42,22 +43,43 @@ class CheckoutActivity : AppCompatActivity() {
     // ID Channel Notifikasi
     private val CHANNEL_ID = "order_notifications"
 
+    // === KONFIGURASI TOKO & JARAK ===
+    private val TOKO_LATITUDE = -7.827650797282661
+    private val TOKO_LONGITUDE = 112.03274612688416
+    private val TOKO_LABEL = "Toko Surya Parfum"
+    private val MAX_DELIVERY_DISTANCE_METERS = 5000.0 // 5000 Meter = 5 KM
+
+    // === 1. LAUNCHER UNTUK MENERIMA HASIL DARI MapsActivity ===
+    private val mapsLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == RESULT_OK) {
+            val lat = result.data?.getDoubleExtra("LATITUDE", 0.0)
+            val long = result.data?.getDoubleExtra("LONGITUDE", 0.0)
+
+            if (lat != null && long != null && lat != 0.0) {
+                // Simpan koordinat yang dipilih dari peta ke variabel utama
+                customerLocation = GeoPoint(lat, long)
+
+                // Cari nama alamat dari koordinat tersebut (Reverse Geocoding)
+                getAddressFromCoordinates(lat, long)
+
+                // Hitung dan cek jarak (opsional: beri tahu user langsung saat pilih lokasi)
+                checkDistanceAndNotify(lat, long)
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityCheckoutBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        // 1. Inisialisasi Channel Notifikasi
         createNotificationChannel()
-
-        // 2. Cek/Minta Izin Notifikasi (Khusus Android 13+)
         checkNotificationPermission()
 
         db = FirebaseFirestore.getInstance()
         auth = FirebaseAuth.getInstance()
 
         totalAmount = intent.getLongExtra("TOTAL_AMOUNT", 0)
-        // Terima daftar item yang terpilih
         intent.getParcelableArrayListExtra<CartItem>("SELECTED_ITEMS")?.let {
             selectedItems.addAll(it)
         }
@@ -79,27 +101,30 @@ class CheckoutActivity : AppCompatActivity() {
             }
         }
 
+        // Tombol Lihat Lokasi Toko
         binding.btnViewStoreLocation.setOnClickListener {
-            val tokoLatitude = -7.827650797282661
-            val tokoLongitude = 112.03274612688416
-            val tokoLabel = "Toko Surya Parfum"
-
-            val gmmIntentUri = Uri.parse("geo:0,0?q=$tokoLatitude,$tokoLongitude($tokoLabel)")
-
+            val gmmIntentUri = Uri.parse("geo:0,0?q=$TOKO_LATITUDE,$TOKO_LONGITUDE($TOKO_LABEL)")
             val mapIntent = Intent(Intent.ACTION_VIEW, gmmIntentUri)
             mapIntent.setPackage("com.google.android.apps.maps")
 
             if (mapIntent.resolveActivity(packageManager) != null) {
                 startActivity(mapIntent)
             } else {
-                Toast.makeText(this, "Aplikasi Maps tidak ditemukan, membuka di browser...", Toast.LENGTH_SHORT).show()
-                val webIntent = Intent(Intent.ACTION_VIEW, Uri.parse("http://maps.google.com/maps?q=loc:$tokoLatitude,$tokoLongitude($tokoLabel)"))
+                Toast.makeText(this, "Membuka di browser...", Toast.LENGTH_SHORT).show()
+                val webIntent = Intent(Intent.ACTION_VIEW, Uri.parse("http://maps.google.com/maps?q=$TOKO_LATITUDE,$TOKO_LONGITUDE"))
                 startActivity(webIntent)
             }
         }
 
+        // Tombol Deteksi Lokasi Otomatis (GPS)
         binding.btnGetLocation.setOnClickListener {
             getCurrentLocation()
+        }
+
+        // Tombol Buka Peta
+        binding.btnPickLocation.setOnClickListener {
+            val intent = Intent(this, MapsActivity::class.java)
+            mapsLauncher.launch(intent)
         }
 
         binding.btnPlaceOrder.setOnClickListener {
@@ -107,36 +132,81 @@ class CheckoutActivity : AppCompatActivity() {
         }
     }
 
-    // --- FUNGSI LOKASI ---
+    // --- FUNGSI UTILITIES (LOKASI & JARAK) ---
+
+    // Fungsi helper untuk menghitung jarak dan memberi notifikasi ringan (Toast)
+    private fun checkDistanceAndNotify(lat: Double, lng: Double) {
+        val results = FloatArray(1)
+        Location.distanceBetween(TOKO_LATITUDE, TOKO_LONGITUDE, lat, lng, results)
+        val distanceInMeters = results[0]
+
+        if (distanceInMeters > MAX_DELIVERY_DISTANCE_METERS) {
+            val km = String.format("%.1f", distanceInMeters / 1000)
+            Toast.makeText(this, "Perhatian: Lokasi ini berjarak $km km (di luar batas 5km)", Toast.LENGTH_LONG).show()
+        } else {
+            val km = String.format("%.1f", distanceInMeters / 1000)
+            Toast.makeText(this, "Lokasi terjangkau ($km km dari toko)", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // Fungsi bantuan untuk mengubah koordinat jadi teks alamat
+    private fun getAddressFromCoordinates(lat: Double, lng: Double) {
+        try {
+            val geocoder = Geocoder(this, Locale.getDefault())
+            // Batas maksimum 1 hasil
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                geocoder.getFromLocation(lat, lng, 1) { addresses ->
+                    if (addresses.isNotEmpty()) {
+                        val addressLine = addresses[0].getAddressLine(0)
+                        runOnUiThread { binding.etAddress.setText(addressLine) }
+                    }
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                val addresses = geocoder.getFromLocation(lat, lng, 1)
+                if (addresses != null && addresses.isNotEmpty()) {
+                    val addressLine = addresses[0].getAddressLine(0)
+                    binding.etAddress.setText(addressLine)
+                }
+            }
+        } catch (e: Exception) {
+            Toast.makeText(this, "Gagal memuat nama alamat, koordinat tersimpan.", Toast.LENGTH_SHORT).show()
+            // Jika gagal mendapatkan nama jalan, kita isi koordinat saja agar user tahu
+            binding.etAddress.setText("Koordinat: $lat, $lng")
+        }
+    }
+
     private fun getCurrentLocation() {
         if (ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACCESS_FINE_LOCATION), LOCATION_PERMISSION_REQ_CODE)
             return
         }
+
+        binding.btnGetLocation.isEnabled = false
+        binding.btnGetLocation.text = "Mencari..."
+
         LocationServices.getFusedLocationProviderClient(this).lastLocation
             .addOnSuccessListener { location ->
+                binding.btnGetLocation.isEnabled = true
+                binding.btnGetLocation.text = "Cek GPS"
+
                 if (location != null) {
                     customerLocation = GeoPoint(location.latitude, location.longitude)
-                    try {
-                        val geocoder = Geocoder(this, Locale.getDefault())
-                        val addresses = geocoder.getFromLocation(location.latitude, location.longitude, 1)
-                        if (addresses != null && addresses.isNotEmpty()) {
-                            val address = addresses[0].getAddressLine(0)
-                            binding.etAddress.setText(address)
-                            Toast.makeText(this, "Lokasi ditemukan!", Toast.LENGTH_SHORT).show()
-                        }
-                    } catch (e: Exception) {
-                        Toast.makeText(this, "Gagal mengubah koordinat menjadi alamat", Toast.LENGTH_SHORT).show()
-                    }
+                    getAddressFromCoordinates(location.latitude, location.longitude)
+                    checkDistanceAndNotify(location.latitude, location.longitude) // Cek jarak langsung
                 } else {
                     Toast.makeText(this, "Gagal mendapatkan lokasi. Pastikan GPS aktif.", Toast.LENGTH_SHORT).show()
                 }
+            }
+            .addOnFailureListener {
+                binding.btnGetLocation.isEnabled = true
+                binding.btnGetLocation.text = "Cek GPS"
+                Toast.makeText(this, "Error GPS: ${it.message}", Toast.LENGTH_SHORT).show()
             }
     }
 
     // --- FUNGSI NOTIFIKASI ---
     private fun createNotificationChannel() {
-        // Channel hanya diperlukan untuk Android O (API 26) ke atas
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val name = "Status Pesanan"
             val descriptionText = "Notifikasi untuk status pesanan parfum"
@@ -152,22 +222,13 @@ class CheckoutActivity : AppCompatActivity() {
 
     private fun checkNotificationPermission() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (ActivityCompat.checkSelfPermission(
-                    this,
-                    Manifest.permission.POST_NOTIFICATIONS
-                ) != PackageManager.PERMISSION_GRANTED
-            ) {
-                ActivityCompat.requestPermissions(
-                    this,
-                    arrayOf(Manifest.permission.POST_NOTIFICATIONS),
-                    NOTIFICATION_PERMISSION_REQ_CODE
-                )
+            if (ActivityCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIFICATION_PERMISSION_REQ_CODE)
             }
         }
     }
 
     private fun showOrderSuccessNotification() {
-        // Intent untuk membuka MainActivity saat notifikasi diklik
         val intent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
         }
@@ -175,28 +236,19 @@ class CheckoutActivity : AppCompatActivity() {
             this, 0, intent, PendingIntent.FLAG_IMMUTABLE
         )
 
-        // Builder Notifikasi
-        // NOTE: Pastikan kamu punya icon di res/drawable/ic_notification atau gunakan icon default
-        // Di sini saya pakai ic_launcher_foreground sebagai contoh aman
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_launcher_foreground) // Ganti icon jika perlu
             .setContentTitle("Pesanan Berhasil!")
-            .setContentText("Pesanan parfum Anda telah diterima dan sedang diproses.")
+            .setContentText("Pesanan parfum Anda telah diterima.")
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
 
-        // Tampilkan Notifikasi
-        if (ActivityCompat.checkSelfPermission(
-                this,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED
-        ) {
+        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
             NotificationManagerCompat.from(this).notify(System.currentTimeMillis().toInt(), builder.build())
         }
     }
 
-    // --- HANDLE PERMISSIONS RESULT ---
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         when (requestCode) {
@@ -208,11 +260,7 @@ class CheckoutActivity : AppCompatActivity() {
                 }
             }
             NOTIFICATION_PERMISSION_REQ_CODE -> {
-                if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                    // Izin notifikasi diberikan
-                } else {
-                    Toast.makeText(this, "Izin notifikasi ditolak, Anda tidak akan menerima update status.", Toast.LENGTH_SHORT).show()
-                }
+                // Handle result notification permission
             }
         }
     }
@@ -229,49 +277,67 @@ class CheckoutActivity : AppCompatActivity() {
             Toast.makeText(this, "Nama penerima wajib diisi", Toast.LENGTH_SHORT).show()
             return
         }
-        if (fulfillmentMethod == "Antar ke Alamat" && (address.isEmpty() || phone.isEmpty())) {
-            Toast.makeText(this, "Alamat dan nomor telepon wajib diisi untuk pengantaran", Toast.LENGTH_SHORT).show()
-            return
+
+        // LOGIKA KHUSUS PENGANTARAN
+        if (fulfillmentMethod == "Antar ke Alamat") {
+            if (address.isEmpty() || phone.isEmpty()) {
+                Toast.makeText(this, "Alamat dan nomor telepon wajib diisi", Toast.LENGTH_SHORT).show()
+                return
+            }
+
+            // 1. Cek Apakah Lokasi Sudah Dipilih
+            if (customerLocation == null) {
+                Toast.makeText(this, "Mohon gunakan tombol 'Cek GPS' atau 'Pilih di Peta' untuk memastikan lokasi akurat.", Toast.LENGTH_LONG).show()
+                return
+            }
+
+            // 2. Cek Jarak (VALIDASI UTAMA)
+            val results = FloatArray(1)
+            Location.distanceBetween(
+                TOKO_LATITUDE, TOKO_LONGITUDE,
+                customerLocation!!.latitude, customerLocation!!.longitude,
+                results
+            )
+            val distanceInMeters = results[0]
+
+            if (distanceInMeters > MAX_DELIVERY_DISTANCE_METERS) {
+                val distanceInKm = String.format("%.2f", distanceInMeters / 1000)
+                Toast.makeText(this, "Maaf, jarak pengantaran terlalu jauh ($distanceInKm km). Kami hanya melayani radius 5 km dari toko.", Toast.LENGTH_LONG).show()
+                return // BATALKAN PROSES PESANAN
+            }
         }
 
         val currentUser = auth.currentUser ?: return
 
         binding.btnPlaceOrder.isEnabled = false
-        binding.btnPlaceOrder.text = "Memproses Pesanan..."
+        binding.btnPlaceOrder.text = "Memproses..."
 
-// ... di dalam method placeOrder() ...
-
-// 1. Ganti HashMap dengan List of OrderItem agar tipe data lebih ketat
         val itemsForOrder = mutableListOf<OrderItem>()
-
         for (cartItem in selectedItems) {
-            // 2. Lakukan KONVERSI manual ke Long di sini
             val item = OrderItem(
                 productId = cartItem.productId,
                 productName = cartItem.productName,
-                selectedSize = cartItem.selectedSize.toLong(), // PENTING: .toLong()
-                quantity = cartItem.quantity.toLong(),         // PENTING: .toLong()
+                selectedSize = cartItem.selectedSize.toLong(),
+                quantity = cartItem.quantity.toLong(),
                 price = cartItem.price,
                 totalPrice = cartItem.totalPrice
             )
             itemsForOrder.add(item)
         }
 
-// 3. Gunakan objek Order (jangan HashMap) untuk data utama
         val orderData = Order(
             userId = currentUser.uid,
             customerName = name,
             address = address,
             phone = phone,
             totalAmount = totalAmount,
-            items = itemsForOrder, // Masukkan List yang sudah bertipe Long
+            items = itemsForOrder,
             orderDate = com.google.firebase.Timestamp.now(),
             status = "Diproses",
             fulfillmentMethod = fulfillmentMethod,
             customerLocation = if (fulfillmentMethod == "Antar ke Alamat") customerLocation else null
         )
 
-// 4. Kirim ke Firestore
         db.collection("orders").add(orderData)
             .addOnSuccessListener {
                 clearCart()
@@ -291,11 +357,8 @@ class CheckoutActivity : AppCompatActivity() {
         }
 
         batch.commit().addOnSuccessListener {
-            // TRIGGER NOTIFIKASI DI SINI
             showOrderSuccessNotification()
-
             Toast.makeText(this, "Pesanan berhasil dibuat!", Toast.LENGTH_LONG).show()
-
             val intent = Intent(this, MainActivity::class.java)
             intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
             startActivity(intent)

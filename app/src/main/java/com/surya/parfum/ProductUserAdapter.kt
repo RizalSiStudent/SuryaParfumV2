@@ -23,24 +23,26 @@ class ProductUserAdapter(private var productList: List<Product>) :
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
         val product = productList[position]
+
+        // --- 1. Hitung Harga untuk Tampilan & Share ---
+        var displayPrice = ""
+        val sizes = product.availableSizes
+        if (sizes.isNotEmpty()) {
+            val minSize = sizes.minOrNull() ?: 0
+            val minPrice = product.pricePerMl * minSize
+            displayPrice = "Mulai dari ${formatCurrency(minPrice)}"
+        } else {
+            if (product.price > 0) {
+                displayPrice = formatCurrency(product.price)
+            } else {
+                displayPrice = "Stok Kosong"
+            }
+        }
+
+        // --- 2. Tampilkan Data ke UI ---
         holder.binding.apply {
             tvProductName.text = product.name
-
-            // Tampilkan harga termurah (Logic Asli Anda)
-            // Pastikan pricePerMl dan availableSizes tidak null/kosong
-            val sizes = product.availableSizes
-            if (sizes.isNotEmpty()) {
-                val minSize = sizes.minOrNull() ?: 0
-                val minPrice = product.pricePerMl * minSize
-                tvProductPrice.text = "Mulai dari ${formatCurrency(minPrice)}"
-            } else {
-                // Fallback jika sizes kosong, mungkin pakai harga tetap atau tampilkan "-"
-                if (product.price > 0) {
-                    tvProductPrice.text = formatCurrency(product.price)
-                } else {
-                    tvProductPrice.text = "Stok Kosong"
-                }
-            }
+            tvProductPrice.text = displayPrice
 
             Glide.with(holder.itemView.context)
                 .load(product.imageUrl)
@@ -48,18 +50,35 @@ class ProductUserAdapter(private var productList: List<Product>) :
                 .error(R.drawable.ic_image_placeholder)
                 .into(ivProductImage)
         }
+
+        // --- 3. Klik Biasa (Buka Detail) ---
         holder.itemView.setOnClickListener {
-            val context = holder.itemView.context
-            val intent = Intent(context, ProductDetailActivity::class.java).apply {
-                putExtra("PRODUCT_ID", product.id)
+            openDetail(holder, product)
+        }
+
+        // --- 4. CONTEXT MENU (Tekan Lama) ---
+        holder.itemView.setOnCreateContextMenuListener { menu, v, menuInfo ->
+            // Judul Menu (Nama Produk)
+            menu.setHeaderTitle(product.name)
+
+            // Opsi 1: Lihat Detail
+            val detailMenu = menu.add(0, 0, 0, "Lihat Detail")
+            detailMenu.setOnMenuItemClickListener {
+                openDetail(holder, product)
+                true
             }
-            context.startActivity(intent)
+
+            // Opsi 2: Bagikan Produk
+            val shareMenu = menu.add(0, 1, 1, "Bagikan")
+            shareMenu.setOnMenuItemClickListener {
+                shareProduct(holder, product, displayPrice)
+                true
+            }
         }
     }
 
     override fun getItemCount(): Int = productList.size
 
-    // === FUNGSI BARU: Update List untuk Search ===
     fun updateList(newList: List<Product>) {
         productList = newList
         notifyDataSetChanged()
@@ -69,5 +88,26 @@ class ProductUserAdapter(private var productList: List<Product>) :
         val format = NumberFormat.getCurrencyInstance(Locale("in", "ID"))
         format.maximumFractionDigits = 0
         return format.format(amount)
+    }
+
+    // Fungsi bantuan untuk membuka detail (dipakai di Klik Biasa & Context Menu)
+    private fun openDetail(holder: ViewHolder, product: Product) {
+        val context = holder.itemView.context
+        val intent = Intent(context, ProductDetailActivity::class.java).apply {
+            putExtra("PRODUCT_ID", product.id)
+        }
+        context.startActivity(intent)
+    }
+
+    // Fungsi bantuan untuk membagikan produk
+    private fun shareProduct(holder: ViewHolder, product: Product, priceString: String) {
+        val context = holder.itemView.context
+        val shareText = "Cek parfum *${product.name}* ini di Surya Parfum!\n\nHarga: $priceString\n\nAyo beli sekarang!"
+
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, shareText)
+        }
+        context.startActivity(Intent.createChooser(intent, "Bagikan via"))
     }
 }

@@ -1,59 +1,87 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
     tools:context=".ProductListFragment">
 
-    <!-- KOLOM PENCARIAN -->
+    <!-- Container Search View -->
     <androidx.cardview.widget.CardView
+        android:id="@+id/cvSearchContainer"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_margin="16dp"
         app:cardCornerRadius="8dp"
-        app:cardElevation="4dp">
+        app:cardElevation="4dp"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
 
         <androidx.appcompat.widget.SearchView
             android:id="@+id/searchViewUser"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:focusable="true"
+            android:clickable="true"
             app:iconifiedByDefault="false"
             app:queryBackground="@android:color/transparent"
-            app:queryHint="Cari parfum favoritmu..." />
+            app:queryHint="Cari parfum..." />
+
     </androidx.cardview.widget.CardView>
 
-    <!-- Kontainer List -->
-    <FrameLayout
-        android:layout_width="match_parent"
-        android:layout_height="match_parent">
+    <!-- Daftar Produk -->
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/rvUserProducts"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:layout_marginTop="8dp"
+        android:padding="8dp"
+        android:clipToPadding="false"
+        app:layout_constraintTop_toBottomOf="@id/cvSearchContainer"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
 
-        <ProgressBar
-            android:id="@+id/progressBar"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center"/>
+    <ProgressBar
+        android:id="@+id/progressBar"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:visibility="gone"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
 
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/rvUserProducts"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:paddingBottom="16dp"
-            android:clipToPadding="false"
-            android:visibility="gone"
-            tools:visibility="visible"
-            tools:listitem="@layout/item_product_user" />
+    <TextView
+        android:id="@+id/tvEmptySearch"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Produk tidak ditemukan"
+        android:visibility="gone"
+        android:textSize="16sp"
+        app:layout_constraintTop_toBottomOf="@id/cvSearchContainer"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        android:layout_marginTop="32dp"/>
 
-        <!-- Pesan jika hasil pencarian kosong -->
-        <TextView
-            android:id="@+id/tvEmptySearch"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Produk tidak ditemukan"
-            android:layout_gravity="center"
-            android:visibility="gone"/>
+    <!-- === LIST VIEW UNTUK RIWAYAT PENCARIAN === -->
+    <!-- Ditaruh PALING BAWAH (Terakhir) di XML agar dirender di lapisan PALING ATAS -->
+    <!-- Ditambahkan translationZ agar dipaksa render paling depan -->
+    <ListView
+        android:id="@+id/lvSearchHistory"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:background="@android:color/white"
+        android:visibility="gone"
+        android:elevation="10dp"
+        android:translationZ="20dp"
+        app:layout_constraintTop_toBottomOf="@id/cvSearchContainer"
+        app:layout_constraintStart_toStartOf="@id/cvSearchContainer"
+        app:layout_constraintEnd_toEndOf="@id/cvSearchContainer"
+        android:layout_marginTop="-8dp"
+        android:layout_marginBottom="16dp"
+        tools:visibility="visible"
+        tools:listitem="@android:layout/simple_list_item_1"/>
 
-    </FrameLayout>
-
-</LinearLayout>
+</androidx.constraintlayout.widget.ConstraintLayout>

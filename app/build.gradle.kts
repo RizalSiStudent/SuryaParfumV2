@@ -47,7 +47,14 @@ android {
 
 dependencies {
 
-    // ... other dependencies
+    implementation("org.osmdroid:osmdroid-android:6.1.18")
+    implementation("com.google.guava:guava:31.1-android")
+    val camerax_version = "1.3.0-rc01" // Atau versi stabil terbaru
+    implementation("androidx.camera:camera-core:$camerax_version")
+    implementation("androidx.camera:camera-camera2:$camerax_version")
+    implementation("androidx.camera:camera-lifecycle:$camerax_version")
+    implementation("androidx.camera:camera-view:$camerax_version")
+
     val supabase_version = "3.2.4" // Use the same latest stable version for all modules
     implementation("io.github.jan-tennert.supabase:storage-kt:$supabase_version")
     implementation("io.github.jan-tennert.supabase:postgrest-kt:$supabase_version")

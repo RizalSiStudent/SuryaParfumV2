@@ -1,6 +1,8 @@
 package com.surya.parfum
 
+import android.view.ContextMenu
 import android.view.LayoutInflater
+import android.view.View
 import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
@@ -8,7 +10,7 @@ import com.surya.parfum.databinding.ItemCartBinding
 
 class CartAdapter(
     private val cartItems: MutableList<CartItem>,
-    private val onSelectionChanged: () -> Unit, // Callback untuk memberitahu Activity
+    private val onSelectionChanged: () -> Unit,
     private val onDeleteClick: (CartItem) -> Unit
 ) : RecyclerView.Adapter<CartAdapter.ViewHolder>() {
 
@@ -32,18 +34,32 @@ class CartAdapter(
                 .error(R.drawable.ic_image_placeholder)
                 .into(ivProductImage)
 
-            // Atur status checkbox tanpa memicu listener
+            // Atur status checkbox
             cbSelectItem.setOnCheckedChangeListener(null)
             cbSelectItem.isChecked = item.isSelected
 
-            // Tambahkan listener baru setelah status diatur
             cbSelectItem.setOnCheckedChangeListener { _, isChecked ->
                 item.isSelected = isChecked
-                onSelectionChanged() // Panggil callback agar Activity bisa update total harga
+                onSelectionChanged()
             }
 
             ivDeleteItem.setOnClickListener {
                 onDeleteClick(item)
+            }
+
+            // === IMPLEMENTASI CONTEXT MENU (BARU) ===
+            // Fungsi ini akan dipanggil saat user melakukan Long Press (Tekan Lama) pada item
+            root.setOnCreateContextMenuListener { menu, v, menuInfo ->
+                menu.setHeaderTitle("Pilih Aksi") // Judul Menu
+
+                // Menambahkan item menu: groupId, itemId, order, title
+                val deleteMenu = menu.add(0, 0, 0, "Hapus Item")
+
+                // Menangani klik pada menu "Hapus Item"
+                deleteMenu.setOnMenuItemClickListener {
+                    onDeleteClick(item) // Memanggil fungsi hapus yang sama dengan tombol tong sampah
+                    true
+                }
             }
         }
     }
