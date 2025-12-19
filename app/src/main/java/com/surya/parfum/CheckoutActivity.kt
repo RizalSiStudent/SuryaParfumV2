@@ -8,20 +8,21 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Geocoder
-import android.location.Location // Import Location untuk hitung jarak
+import android.location.Location
 import android.net.Uri
 import android.os.Build
-import androidx.appcompat.app.AppCompatActivity
 import android.os.Bundle
 import android.view.View
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.google.android.gms.location.LocationServices
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.GeoPoint
 import com.surya.parfum.databinding.ActivityCheckoutBinding
 import java.util.*
@@ -131,8 +132,6 @@ class CheckoutActivity : AppCompatActivity() {
             placeOrder()
         }
     }
-
-    // --- FUNGSI UTILITIES (LOKASI & JARAK) ---
 
     // Fungsi helper untuk menghitung jarak dan memberi notifikasi ringan (Toast)
     private fun checkDistanceAndNotify(lat: Double, lng: Double) {
@@ -245,7 +244,11 @@ class CheckoutActivity : AppCompatActivity() {
             .setAutoCancel(true)
 
         if (ActivityCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
-            NotificationManagerCompat.from(this).notify(System.currentTimeMillis().toInt(), builder.build())
+            try {
+                NotificationManagerCompat.from(this).notify(System.currentTimeMillis().toInt(), builder.build())
+            } catch (e: SecurityException) {
+                // Handle exception
+            }
         }
     }
 
@@ -265,7 +268,7 @@ class CheckoutActivity : AppCompatActivity() {
         }
     }
 
-    // --- LOGIKA PEMESANAN ---
+    // --- LOGIKA PEMESANAN (UTAMA - DIPERBAIKI) ---
     private fun placeOrder() {
         val name = binding.etName.text.toString().trim()
         val address = binding.etAddress.text.toString().trim()
@@ -273,25 +276,23 @@ class CheckoutActivity : AppCompatActivity() {
 
         val fulfillmentMethod = if (binding.rbAmbilDiToko.isChecked) "Ambil di Toko" else "Antar ke Alamat"
 
+        // 1. Validasi Input
         if (name.isEmpty()) {
             Toast.makeText(this, "Nama penerima wajib diisi", Toast.LENGTH_SHORT).show()
             return
         }
 
-        // LOGIKA KHUSUS PENGANTARAN
         if (fulfillmentMethod == "Antar ke Alamat") {
             if (address.isEmpty() || phone.isEmpty()) {
                 Toast.makeText(this, "Alamat dan nomor telepon wajib diisi", Toast.LENGTH_SHORT).show()
                 return
             }
 
-            // 1. Cek Apakah Lokasi Sudah Dipilih
             if (customerLocation == null) {
                 Toast.makeText(this, "Mohon gunakan tombol 'Cek GPS' atau 'Pilih di Peta' untuk memastikan lokasi akurat.", Toast.LENGTH_LONG).show()
                 return
             }
 
-            // 2. Cek Jarak (VALIDASI UTAMA)
             val results = FloatArray(1)
             Location.distanceBetween(
                 TOKO_LATITUDE, TOKO_LONGITUDE,
@@ -302,15 +303,68 @@ class CheckoutActivity : AppCompatActivity() {
 
             if (distanceInMeters > MAX_DELIVERY_DISTANCE_METERS) {
                 val distanceInKm = String.format("%.2f", distanceInMeters / 1000)
-                Toast.makeText(this, "Maaf, jarak pengantaran terlalu jauh ($distanceInKm km). Kami hanya melayani radius 5 km dari toko.", Toast.LENGTH_LONG).show()
-                return // BATALKAN PROSES PESANAN
+                Toast.makeText(this, "Maaf, jarak terlalu jauh ($distanceInKm km). Max 5 km.", Toast.LENGTH_LONG).show()
+                return
             }
         }
 
         val currentUser = auth.currentUser ?: return
 
         binding.btnPlaceOrder.isEnabled = false
-        binding.btnPlaceOrder.text = "Memproses..."
+        binding.btnPlaceOrder.text = "Memvalidasi Stok..."
+
+        // 2. JALANKAN TRANSAKSI
+        // PENTING: Firestore Transaction mengharuskan SEMUA READS sebelum SEMUA WRITES.
+        db.runTransaction { transaction ->
+            // --- Fase 1: BACA semua stok dulu ---
+            val productSnapshots = mutableListOf<com.google.firebase.firestore.DocumentSnapshot>()
+            for (item in selectedItems) {
+                val productRef = db.collection("products").document(item.productId)
+                val snapshot = transaction.get(productRef)
+                productSnapshots.add(snapshot)
+            }
+
+            // --- Fase 2: Validasi & TULIS (Update) ---
+            // Karena kita sudah punya semua snapshot, kita tidak perlu baca lagi.
+            // Loop ulang item sesuai urutan snapshot.
+            for ((index, item) in selectedItems.withIndex()) {
+                val snapshot = productSnapshots[index]
+                val productRef = snapshot.reference
+
+                val currentStock = snapshot.getLong("stock") ?: 0
+                val qtyRequested = item.quantity.toLong()
+
+                if (currentStock < qtyRequested) {
+                    throw FirebaseFirestoreException(
+                        "Stok tidak cukup untuk produk: ${item.productName} (Sisa: $currentStock)",
+                        FirebaseFirestoreException.Code.ABORTED
+                    )
+                }
+
+                val newStock = currentStock - qtyRequested
+                transaction.update(productRef, "stock", newStock)
+            }
+            // Return null karena kita tidak perlu mengembalikan data
+            return@runTransaction null
+        }.addOnSuccessListener {
+            // 3. JIKA TRANSAKSI SUKSES (Stok Aman & Sudah Terpotong)
+            createOrderInFirestore(currentUser.uid, name, address, phone, fulfillmentMethod)
+        }.addOnFailureListener { e ->
+            // 4. JIKA GAGAL
+            binding.btnPlaceOrder.isEnabled = true
+            binding.btnPlaceOrder.text = "Pesan Sekarang"
+
+            val errorMessage = if (e.message != null && e.message!!.contains("Stok tidak cukup")) {
+                e.message
+            } else {
+                "Gagal memproses pesanan: ${e.message}"
+            }
+            Toast.makeText(this, errorMessage, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun createOrderInFirestore(userId: String, name: String, address: String, phone: String, fulfillmentMethod: String) {
+        binding.btnPlaceOrder.text = "Menyimpan Pesanan..."
 
         val itemsForOrder = mutableListOf<OrderItem>()
         for (cartItem in selectedItems) {
@@ -326,7 +380,7 @@ class CheckoutActivity : AppCompatActivity() {
         }
 
         val orderData = Order(
-            userId = currentUser.uid,
+            userId = userId,
             customerName = name,
             address = address,
             phone = phone,
@@ -343,9 +397,9 @@ class CheckoutActivity : AppCompatActivity() {
                 clearCart()
             }
             .addOnFailureListener {
-                Toast.makeText(this, "Gagal membuat pesanan", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Gagal menyimpan data pesanan. Hubungi admin.", Toast.LENGTH_LONG).show()
                 binding.btnPlaceOrder.isEnabled = true
-                binding.btnPlaceOrder.text = "Pesan Sekarang"
+                binding.btnPlaceOrder.text = "Coba Lagi"
             }
     }
 

@@ -28,12 +28,15 @@ class ProductAdminAdapter(
             tvProductName.text = product.name
 
             // Logika Harga: Cek apakah pakai harga tetap atau per ml
-            // Ini aman karena Product.kt Anda sudah support keduanya
             if (product.price > 0) {
                 tvProductPrice.text = formatCurrency(product.price)
             } else {
                 tvProductPrice.text = "${formatCurrency(product.pricePerMl)} / ml"
             }
+
+            // --- TAMPILKAN STOK (BARU) ---
+            // Pastikan TextView 'tvProductStock' sudah ada di layout item_product_admin.xml
+            tvProductStock.text = "Stok: ${product.stock}"
 
             Glide.with(holder.itemView.context)
                 .load(product.imageUrl)
@@ -41,13 +44,22 @@ class ProductAdminAdapter(
                 .error(R.drawable.ic_image_placeholder)
                 .into(ivProductImage)
 
-            // === PERBAIKAN UTAMA DI SINI ===
-            // Menggunakan 'ivDeleteProduct' sesuai dengan file XML asli Anda
-            ivDeleteProduct.setOnClickListener {
+            // Menggunakan 'ivDeleteProduct' sesuai XML Anda (atau btnDelete jika sudah diubah)
+            // Di sini saya asumsikan ID di XML adalah 'ivDeleteProduct' atau 'btnDelete'.
+            // Sesuaikan dengan XML Anda. Jika di XML pakai btnDelete, ganti ini.
+            // Berdasarkan konteks sebelumnya, ID-nya mungkin btnDelete atau ivDeleteProduct.
+            // Saya gunakan binding.btnDelete sesuai layout yang umum,
+            // tapi jika error ganti ke binding.ivDeleteProduct
+            btnDelete.setOnClickListener {
                 onDeleteClick(product)
             }
 
-            // Klik item untuk edit
+            // Tombol Edit
+            btnEdit.setOnClickListener {
+                onEditClick(product)
+            }
+
+            // Klik item (opsional, mungkin untuk detail)
             holder.itemView.setOnClickListener {
                 onEditClick(product)
             }

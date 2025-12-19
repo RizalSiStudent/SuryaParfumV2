@@ -1,6 +1,7 @@
 package com.surya.parfum
 
 import android.content.Intent
+import android.graphics.Color
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
@@ -43,6 +44,18 @@ class ProductUserAdapter(private var productList: List<Product>) :
         holder.binding.apply {
             tvProductName.text = product.name
             tvProductPrice.text = displayPrice
+
+            // --- TAMPILKAN STOK (BARU) ---
+            // Pastikan TextView 'tvProductStock' sudah ada di layout item_product_user.xml
+            if (product.stock > 0) {
+                tvProductStock.text = "Stok: ${product.stock}"
+                // Warna Hijau Tua untuk stok aman
+                tvProductStock.setTextColor(Color.parseColor("#388E3C"))
+            } else {
+                tvProductStock.text = "Stok Habis"
+                // Warna Merah untuk stok habis
+                tvProductStock.setTextColor(Color.RED)
+            }
 
             Glide.with(holder.itemView.context)
                 .load(product.imageUrl)
@@ -90,7 +103,7 @@ class ProductUserAdapter(private var productList: List<Product>) :
         return format.format(amount)
     }
 
-    // Fungsi bantuan untuk membuka detail (dipakai di Klik Biasa & Context Menu)
+    // Fungsi bantuan untuk membuka detail
     private fun openDetail(holder: ViewHolder, product: Product) {
         val context = holder.itemView.context
         val intent = Intent(context, ProductDetailActivity::class.java).apply {
